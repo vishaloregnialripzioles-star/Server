@@ -15,7 +15,7 @@ const originalEmbedToJSON = EmbedBuilder.prototype.toJSON;
 // double-wrapped and URLs are not mistaken for commands.
 function highlightCommandReferences(value: unknown): unknown {
   if (typeof value !== 'string' || !value) return value;
-  return value.replace(/(?<![\\w`/])\\/([a-z][a-z0-9_-]{1,31})(?![\\w`])/gi, '`/$1`');
+  return value.replace(/(?<![\w`/])\/([a-z][a-z0-9_-]{1,31})(?![\w`])/gi, '`/$1`');
 }
 
 (EmbedBuilder.prototype as any).toJSON = function(...args: any[]) {
