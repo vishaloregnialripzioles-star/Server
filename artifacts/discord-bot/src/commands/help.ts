@@ -9,15 +9,34 @@ export const HELP_SELECT_CUSTOM_ID='sparxie_help_category';
 // the same clean Sparxie identity without rewriting their existing emojis/content.
 let botProfileAvatarUrl: string | undefined;
 const originalEmbedToJSON = EmbedBuilder.prototype.toJSON;
+
+// Highlight bare Discord slash-command references consistently in embed copy.
+// Existing inline-code spans are left untouched, so command names are never
+// double-wrapped and URLs are not mistaken for commands.
+function highlightCommandReferences(value: unknown): unknown {
+  if (typeof value !== 'string' || !value) return value;
+  return value.replace(/(?<![\w`/])\/([a-z][a-z0-9_-]{1,31})(?![\w`])/gi, '`/$1`');
+}
+
 (EmbedBuilder.prototype as any).toJSON = function(...args: any[]) {
   const json: any = originalEmbedToJSON.apply(this, args);
-  if (botProfileAvatarUrl) {
-    if (json.color === undefined || json.color === null) json.color = DEFAULT_EMBED_COLOR;
-    if (!json.author) json.author = { name: 'Sparxie', icon_url: botProfileAvatarUrl };
-    else if (!json.author.icon_url) json.author.icon_url = botProfileAvatarUrl;
-    if (!json.thumbnail) json.thumbnail = { url: botProfileAvatarUrl };
-    if (!json.footer) json.footer = { text: 'Sparxie • Community Bot', icon_url: botProfileAvatarUrl };
-    else if (!json.footer.icon_url) json.footer.icon_url = botProfileAvatarUrl;
+  if (json.color === undefined || json.color === null) json.color = DEFAULT_EMBED_COLOR;
+
+  // Keep command-specific author/footer text and colors, while adding one
+  // consistent Sparxie identity to embeds that do not provide their own.
+  if (!json.author) json.author = { name: 'Sparxie', ...(botProfileAvatarUrl ? { icon_url: botProfileAvatarUrl } : {}) };
+  else if (botProfileAvatarUrl && !json.author.icon_url) json.author.icon_url = botProfileAvatarUrl;
+
+  if (!json.footer) json.footer = { text: 'Sparxie • Community Bot', ...(botProfileAvatarUrl ? { icon_url: botProfileAvatarUrl } : {}) };
+  else if (botProfileAvatarUrl && !json.footer.icon_url) json.footer.icon_url = botProfileAvatarUrl;
+
+  if (typeof json.description === 'string') json.description = highlightCommandReferences(json.description);
+  if (Array.isArray(json.fields)) {
+    json.fields = json.fields.map((field: any) => ({
+      ...field,
+      name: highlightCommandReferences(field.name),
+      value: highlightCommandReferences(field.value),
+    }));
   }
   return json;
 };
@@ -135,6 +154,7 @@ export function buildHelpEmbed(category?:string|null,prefix='.',commands:any=com
   const count=categories.reduce((n,c)=>n+c.commands.length,0);
   const premiumEmoji=emojiFor('Premium');
   const embed=new EmbedBuilder().setColor(DEFAULT_EMBED_COLOR).setAuthor({name:'Sparxie Help Center',iconURL:botProfileAvatarUrl}).setFooter({text:'Sparxie • Complete command directory',iconURL:botProfileAvatarUrl}).setTimestamp();
+  if (botProfileAvatarUrl) embed.setThumbnail(botProfileAvatarUrl);
   if(!selected)embed.setTitle('✨ Welcome to Sparxie').setDescription(`Your complete command directory, organized by category.\n\n**Prefix:** \`${prefix}\`\n**Command entries:** \`${count}\`\n**${premiumEmoji}:** Premium feature when premium metadata is configured.\n\n${categories.map(c=>`${c.emoji} **${c.name}** — ${c.commands.length}`).join('\n')}\n\nUse \`${prefix}help <category>\` or the selector below.`);
   else{
     embed.setTitle(`${selected.emoji} ${selected.name}`).setDescription(`${selected.commands.length} command entries.\n${premiumEmoji} = Premium.`);
